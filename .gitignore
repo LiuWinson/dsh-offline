@@ -1,0 +1,6 @@
+build/
+out/
+archive/
+*.tar.gz
+*.tar.xz
+*.qcow2
