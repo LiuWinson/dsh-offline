@@ -16,12 +16,20 @@ bash dsh-centos7-v8/start.sh
 
 ## 自动更新
 
-每天北京时间 00:00，GitHub Actions 比较 [官方 npm latest](https://registry.npmjs.org/@deepseek-ai/dsh/latest) 与本仓库已发布的便携包。跟随正式版和编号 RC，其他渠道不会发布。也可在 Actions 页面手动运行。调度时间由 GitHub 决定，繁忙时可能推迟。公开仓库 60 天无活动后，GitHub 可能暂停定时任务，可在 Actions 中重新启用。
+每天北京时间 00:00，GitHub Actions 比较 [官方 npm latest](https://registry.npmjs.org/@deepseek-ai/dsh/latest) 与本仓库已发布的便携包。跟随正式版和编号 RC，其他渠道不会发布。也可在 Actions 页面手动运行。调度时间由 GitHub 决定，繁忙时可能推迟。
 
 1. 只对更新的版本构建。版本号相同或回退时直接结束。
 2. 从固定 SHA-256 的 V7 包取出私有 Node.js 24.24.0、兼容库和对应许可。启动器源码在 [portable/template](portable/template)。从官方 npm 获取新的应用及 Linux x64 glibc 依赖，禁用安装脚本，按锁文件校验源包完整性。保持精简版范围，不含 LibreOffice 引擎、浏览器、模型或用户数据。
 3. 在无外部网络的 Linux 环境中以普通用户测试校验、安装、启动、登录页、停止和重复安装。该测试不连接真实模型，不能代替目标桌面的 Firefox 或企业模块测试。新上游若改变运行要求或登录方式，构建失败时上个可用版本继续保留。
 4. 单独的发布任务创建草稿，核对三个附件的大小和 SHA-256 后才发布为 Latest。便携包的 Latest 标记与上游 RC 状态相互独立，发行标题中保留完整上游版本号。
+
+### 保活与漏检恢复
+
+[独立巡检任务](https://github.com/LiuWinson/dsh-offline/actions/workflows/dsh-watch.yml) 每天北京时间 00:47 和 12:47 检查当天主流程。没有成功记录且当前没有正在运行或排队的主任务时，自动补查一次。上游未更新也算检查成功。手动停用主任务后巡检会尊重该设置。
+
+巡检首次运行时生成[最近 30 天检查记录](.github/dsh-status.md)，之后每隔至少 30 天刷新一次。只更新这份报告，不触发打包，也不创建发行版。报告提交用于降低[公开仓库连续 60 天无活动而暂停定时任务](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)的风险。
+
+巡检只在主流程因长期无活动被停用时尝试恢复。如果 GitHub Actions 整体被关闭或两条工作流同时被停用，需要在 Actions 页面重新启用。手动运行巡检时勾选 `check_now` 可以立即请求一次版本检查。
 
 ---
 

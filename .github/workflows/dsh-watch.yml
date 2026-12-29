@@ -1,0 +1,65 @@
+name: DSH daily check monitor
+run-name: Verify Linux release checks · ${{ github.event_name }}
+
+on:
+  schedule:
+    # UTC -> 00:47 and 12:47 Asia/Shanghai. Avoid top-of-hour congestion.
+    - cron: '47 4,16 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dsh-watch.yml'
+      - '.github/scripts/dsh_watch.py'
+      - '.github/scripts/test_watch.py'
+  workflow_dispatch:
+    inputs:
+      check_now:
+        description: 'Also request one official version check if no check is running'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsh-check-monitor
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    if: github.repository == 'LiuWinson/dsh-offline' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      result: ${{ steps.audit.outputs.result }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 -B .github/scripts/test_watch.py
+      - name: Check today's runs and dispatch only if needed
+        id: audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_NOW: ${{ inputs.check_now }}
+        run: python3 -B .github/scripts/dsh_watch.py check
+
+  report:
+    needs: guard
+    if: needs.guard.outputs.result != 'disabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Refresh the repository report when it is at least 30 days old
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/dsh_watch.py report
