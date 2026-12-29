@@ -1,2 +1,4 @@
 *.sh text eol=lf
 *.js text eol=lf
+portable/** text eol=lf
+.github/workflows/*.yml text eol=lf

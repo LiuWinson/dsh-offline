@@ -1,4 +1,33 @@
-# 红区 CentOS 7 离线部署 DeepSeek Harness（免 root 绿色包）
+# DeepSeek Harness · CentOS 7 x86_64 离线安装包
+
+[下载最新完整安装包](https://github.com/LiuWinson/dsh-offline/releases/latest) · [历史版本](https://github.com/LiuWinson/dsh-offline/releases) · [每日检查与构建记录](https://github.com/LiuWinson/dsh-offline/actions/workflows/dsh-linux.yml)
+
+下载最新发行页中的一个 `.run` 文件，按原样传入个人可写、允许执行程序的工作目录。无需安装 Node.js 或使用 sudo。每个新版都有独立目录，不覆盖旧版的配置、会话和项目。以下用 V8 举例，请按发行页中的版本号替换。
+
+```bash
+# 首次安装并启动
+bash dsh-centos7-x86_64-v8.run
+
+# 以后启动
+bash dsh-centos7-v8/start.sh
+```
+
+在同一台机器的图形桌面上使用。启动器检查 Firefox 128.0，必要时尝试在 tcsh/csh 中执行 `ma firefox/128.0`。服务只监听本机。手动打开时加 `--no-open`，把终端这次输出的完整登录链接粘贴到同机浏览器，勿分享链接。新任务默认使用标准模式。内网模型地址、凭据及工作区由使用者在本地配置。使用 DeepSeek 时选择 V4.1-Flash。
+
+## 自动更新
+
+每天北京时间 00:00，GitHub Actions 比较 [官方 npm latest](https://registry.npmjs.org/@deepseek-ai/dsh/latest) 与本仓库已发布的便携包。跟随正式版和编号 RC，其他渠道不会发布。也可在 Actions 页面手动运行。调度时间由 GitHub 决定，繁忙时可能推迟。公开仓库 60 天无活动后，GitHub 可能暂停定时任务，可在 Actions 中重新启用。
+
+1. 只对更新的版本构建。版本号相同或回退时直接结束。
+2. 从固定 SHA-256 的 V7 包取出私有 Node.js 24.24.0、兼容库和对应许可。启动器源码在 [portable/template](portable/template)。从官方 npm 获取新的应用及 Linux x64 glibc 依赖，禁用安装脚本，按锁文件校验源包完整性。保持精简版范围，不含 LibreOffice 引擎、浏览器、模型或用户数据。
+3. 在无外部网络的 Linux 环境中以普通用户测试校验、安装、启动、登录页、停止和重复安装。该测试不连接真实模型，不能代替目标桌面的 Firefox 或企业模块测试。新上游若改变运行要求或登录方式，构建失败时上个可用版本继续保留。
+4. 单独的发布任务创建草稿，核对三个附件的大小和 SHA-256 后才发布为 Latest。便携包的 Latest 标记与上游 RC 状态相互独立，发行标题中保留完整上游版本号。
+
+---
+
+## 历史 tar.gz 版说明
+
+以下仅适用于旧的 proot 归档包。新版 `.run` 按上面的命令启动。
 
 ## 一句话
 

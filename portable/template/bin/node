@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+ROOT=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+lib="$ROOT/runtime/lib"
+case "$lib" in *:*|*';'*|*'$'*|*$'\n'*) printf '%s\n' '请使用路径中不含冒号、分号、美元符号和换行的目录。' >&2; exit 1 ;; esac
+# Keep Node's private ABI first. Also use CentOS system directories and
+# the normal host ld.so.cache for preloaded libraries and their dependencies.
+exec "$lib/ld-linux-x86-64.so.2" --library-path "$lib:/lib64:/usr/lib64" "$ROOT/runtime/node" --require "$ROOT/runtime/portable.cjs" "$@"

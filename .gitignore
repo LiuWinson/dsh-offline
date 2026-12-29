@@ -4,3 +4,6 @@ archive/
 *.tar.gz
 *.tar.xz
 *.qcow2
+__pycache__/
+*.pyc
+*.run

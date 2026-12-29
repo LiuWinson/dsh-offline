@@ -1,0 +1,98 @@
+name: DeepSeek Harness Linux
+run-name: CentOS 7 offline release · ${{ github.event_name }}
+
+on:
+  schedule:
+    - cron: '0 16 * * *'  # UTC, midnight Asia/Shanghai
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dsh-linux.yml'
+      - 'portable/**'
+
+concurrency:
+  group: dsh-linux-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'LiuWinson/dsh-offline' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.check.outputs.plan }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s portable -p 'test_*.py'
+      - name: Check official npm latest and published releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B portable/track.py
+
+  build:
+    needs: check
+    if: needs.check.outputs.plan != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Build complete x86_64 installer
+        env:
+          PLAN: ${{ needs.check.outputs.plan }}
+        run: |
+          mkdir -p build
+          printf '%s\n' "$PLAN" > build/plan.json
+          python3 -B portable/build.py
+          (cd out && sha256sum --check *.run.sha256)
+      - name: Test installation, Web login and restart without external networking
+        env:
+          VERSION: ${{ fromJSON(needs.check.outputs.plan).version }}
+        run: |
+          sudo unshare --net -- bash -euc '
+            ip link set lo up
+            exec runuser -u "$1" -- python3 -B portable/smoke.py "$2" "$3"
+          ' bash "$(id -un)" out/*.run "$VERSION"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dsh-linux
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: [check, build]
+    if: needs.build.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: dsh-linux
+          path: out
+      - name: Stage, verify GitHub digests, then publish as Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.check.outputs.plan }}
+        run: |
+          mkdir -p build
+          printf '%s\n' "$PLAN" > build/plan.json
+          python3 -B portable/publish.py

@@ -1,0 +1,57 @@
+# First-run patch for the official Web profile. User settings stay in data/.
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+- id: session-log-deepseek
+  config:
+    enabled: false
+- id: session-title-llm
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: ui-plugin-manager
+  config:
+    registryProbeEnabled: false
+- id: action-cards
+  config:
+    enabled: false
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: web-fetch-http
+  disabled: true
+- id: agent-preset-registry
+  config:
+    default: standard
+- id: preset-chat
+  config:
+    id: chat
+    order: 2
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: You are a helpful assistant using the {{model}} model. Respond in the user's language.
+          complete: true
+          includeRuntimeContext: false
+      - id: optional-working-directory-context
+        name: '@deepseek-ai/dsh-working-directory-context'
+        config:
+          required: false
+      - id: latest-reminder
+        name: '@deepseek-ai/dsh-latest-reminder'
+      - id: tool-registry-native
+        name: '@deepseek-ai/dsh-tool-registry-native'
+        config:
+          allow: []
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'

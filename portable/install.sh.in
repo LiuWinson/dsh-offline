@@ -1,0 +1,135 @@
+#!/bin/bash
+# DeepSeek Harness - offline Web bundle, Linux x86_64, portable.@N@.
+# The complete program is embedded after the final exit statement.
+set -euo pipefail
+umask 077
+version='@VERSION@-centos7-portable.@N@'
+digest='@DIGEST@'
+offset=@OFFSET@
+min_kib=@MIN_KIB@
+min_inodes=@MIN_INODES@
+src=${BASH_SOURCE[0]}
+mode=${1:-}
+fail(){
+  printf '未完成。%s\n' "$*" >&2
+  if [[ ! -t 1 && -n ${DISPLAY:-} && $mode != --diagnose && $mode != --verify ]] && command -v zenity >/dev/null; then
+    zenity --error --no-markup --text="$*" 2>/dev/null || :
+  fi
+  exit 1
+}
+case "$mode" in
+  -h|--help)
+    printf '%s\n' 'DeepSeek Harness 独立安装版 V@N@ · CentOS 7 x86_64' \
+      'bash dsh-centos7-x86_64-v@N@.run                  安装到本文件旁边并启动' \
+      'bash dsh-centos7-x86_64-v@N@.run --diagnose       查看位置、空间和文件数量余量，不写入' \
+      'bash dsh-centos7-x86_64-v@N@.run --verify         只校验本文件内的压缩包' \
+      'bash dsh-centos7-x86_64-v@N@.run --install-only   安装并创建快捷方式，不启动服务' \
+      'bash dsh-centos7-x86_64-v@N@.run --no-open        安装后启动，手动打开登录链接' \
+      'DSH_INSTALL_DIR 可指定一个全新安装目录的绝对路径。DSH_LOCAL_ONLY=1 只在安装目录创建入口。'
+    exit 0 ;;
+  ''|--install-only|--verify|--no-open|--diagnose) ;;
+  *) fail '不支持该选项。请运行 --help 查看用法。' ;;
+esac
+[[ $# -le 1 ]] || fail '一次只指定一个选项。'
+[[ -r $src && -f $src ]] || fail '请把整个 .run 文件以二进制方式传入 Linux，勿通过管道执行。'
+payload(){ tail -c +"$offset" -- "$src"; }
+verify(){
+  local got
+  printf '%s\n' '正在校验内置程序…'
+  got=$(payload | sha256sum) || fail '无法读取安装包。'
+  [[ ${got%% *} == "$digest" ]] || fail '校验失败，请重新传入完整的 .run，避免文本格式转换。'
+  printf '%s\n' '内置压缩包 SHA-256 校验通过。'
+}
+if [[ $mode == --verify ]]; then verify; exit 0; fi
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail '该版本适用于 Linux x86_64。'
+here=$(cd -P -- "$(dirname -- "$src")" && pwd -P) || fail '无法定位安装文件。'
+dest=${DSH_INSTALL_DIR:-"$here/dsh-centos7-v@N@"}
+dest=${dest%/}
+case "$dest" in /*) ;; *) fail '请为 DSH_INSTALL_DIR 指定绝对路径。';; esac
+case "$dest" in */.|*/..|*/|*$'\n'*|*$'\r'*) fail '目标名称无效，请选择普通目录。';; esac
+parent=$(cd -P -- "$(dirname -- "$dest")" && pwd -P) || fail '请确认目标的上一级目录存在。'
+dest="${parent%/}/${dest##*/}"
+case "$dest" in *:*|*';'*|*'$'*|*$'\n'*|*$'\r'*) fail '请选用不含冒号、分号、美元符号和换行的路径。';; esac
+printf 'DeepSeek Harness V@N@  ·  安装位置  %s\n' "$dest"
+exists(){ [[ -e $1 || -L $1 ]]; }
+matches(){
+  [[ -d $dest && ! -L $dest && -O $dest && -f "$dest/.dsh-oneclick" && ! -L "$dest/.dsh-oneclick" ]] &&
+    [[ $(<"$dest/.dsh-oneclick") == "$version $digest" ]]
+}
+already=0
+probe=$parent
+if exists "$dest"; then
+  if ! matches; then fail '目标已存在且不是本版安装目录。未覆盖文件。请换一个目录，或指定 DSH_INSTALL_DIR。'; fi
+  already=1
+  probe=$dest
+fi
+read_df(){
+  local row
+  row=$(LC_ALL=C df "$1" "$probe" 2>/dev/null | awk 'END{if(NF>=6)print $(NF-4),$(NF-2)}') || return 0
+  [[ $row =~ ^[1-9][0-9]*[[:space:]]+[0-9]+$ ]] && printf '%s' "${row##* }" || :
+}
+space=$(read_df -Pk)
+nodes=$(read_df -Pi)
+printf '目标文件系统可用空间（KiB）  %s    可用 inode  %s\n' "${space:-未知}" "${nodes:-未知}"
+if [[ $already == 0 ]]; then
+  printf '按 4 KiB 文件块估算需要约 %s MiB，约 %s 个文件和目录。请另留会话空间。\n' "$(( (min_kib+1023)/1024 ))" "$min_inodes"
+fi
+if [[ $mode == --diagnose ]]; then
+  if [[ $already == 1 ]]; then echo '本目录已有 V@N@，再次运行会保留配置，不重复解压。'; fi
+  if [[ -n ${HOME:-} && -d $HOME ]]; then
+    if [[ $(stat -Lc %d "$HOME" 2>/dev/null || :) != $(stat -Lc %d "$probe" 2>/dev/null || :) ]]; then
+      echo '程序所在文件系统与 HOME 不同。'
+    fi
+  fi
+  echo '以上为文件系统余量。请在本机另行核对目标位置的个人、组、项目配额。'
+  [[ -w $probe && -x $probe ]] || fail '目标位置不可写入或无法进入。'
+  exit 0
+fi
+if [[ $already == 1 ]]; then
+  for f in start.sh bin/node runtime/node runtime/lib/ld-linux-x86-64.so.2; do
+    [[ -x "$dest/$f" ]] || fail '程序不完整或禁止执行。已保留现有文件，请核对目录权限。'
+  done
+  [[ -f "$dest/runtime/manage.cjs" && -f "$dest/app/node_modules/@deepseek-ai/dsh/lib/bin.js" ]] || fail '现有安装缺少关键文件，未覆盖数据。'
+  echo '已找到相同版本，沿用 V@N@ 的配置和会话，无需解压。'
+else
+  [[ -w $parent && -x $parent ]] || fail '请把安装包移到获准且可写、可执行的个人工作目录。'
+  for tool in tail sha256sum tar gzip mktemp mv awk; do
+    command -v "$tool" >/dev/null || fail "系统缺少 $tool。"
+  done
+  if [[ -n $space && $space -lt $min_kib ]] || [[ -n $nodes && $nodes -lt $min_inodes ]]; then
+    fail '目标文件系统的可用空间或 inode 明显不足。已在解压前停止，请选择容量充足的个人工作目录。'
+  fi
+  verify
+  stage=$(mktemp -d "${parent%/}/.dsh-v@N@.XXXXXXXX") || fail '无法在目标位置创建临时目录。请检查权限和该位置的配额。'
+  cleanup(){
+    if [[ -n $stage && -d $stage && ! -L $stage && $stage == "${parent%/}"/.dsh-v@N@.???????? ]]; then
+      rm -rf -- "$stage"
+    fi
+  }
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM HUP
+  printf '%s\n' '正在同一文件系统内解压并自检…'
+  # Cap repeated tar diagnostics without writing large logs. No extra copy
+  # of the archive is made, and we never fall back to HOME or /tmp.
+  if ! payload | LC_ALL=C tar -xzf - -C "$stage" 2>&1 |
+    awk 'NR<=4 {print} NR==5 {print "后续错误已省略。"; exit 9}' >&2; then
+    fail '解压失败，将清理本次临时文件。如遇 Disk quota exceeded，请检查上述目标的容量和文件数配额，或把安装包移到其他获准目录。'
+  fi
+  root="$stage/dsh-centos7-v@N@"
+  env DSH_PORT=0 /bin/bash "$root/start.sh" --check || fail '运行环境自检失败，请核对目录的执行权限及系统预加载提示。'
+  printf '%s %s\n' "$version" "$digest" > "$root/.dsh-oneclick" || fail '无法写入安装标识，请核对配额。'
+  exists "$dest" && fail '另一进程已创建目标目录，未覆盖文件。'
+  mv -T -n -- "$root" "$dest" || fail '无法将程序放到指定位置。'
+  [[ ! -d $root ]] && matches || fail '检测到并发安装或写入不完整，未覆盖已有文件。'
+  rmdir "$stage"
+  stage=''
+  trap - EXIT INT TERM HUP
+  echo 'V@N@ 安装完成。'
+fi
+unset NODE_OPTIONS NODE_PATH NODE_TLS_REJECT_UNAUTHORIZED
+env TMPDIR="$dest/data/tmp" "$dest/bin/node" "$dest/runtime/shortcuts.cjs" || echo '无法建立桌面入口，可从安装目录直接运行。'
+printf '再次启动  bash %q\n' "$dest/start.sh"
+if [[ $mode == --install-only ]]; then exit 0; fi
+if [[ $mode == --no-open ]]; then exec /bin/bash "$dest/start.sh" --no-open; fi
+exec /bin/bash "$dest/start.sh"
+exit 1
